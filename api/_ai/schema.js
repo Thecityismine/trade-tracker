@@ -58,6 +58,9 @@ const trade = (doc, ctx) => {
     leverage: num(doc.leverage),
     timeframe: text(doc.timeframe),
     exchange: text(doc.exchange),
+    // Same fallback as the app (src/utils/accounts.js) with its default
+    // accounts, whose ids match their exchanges: untagged → Hyperliquid.
+    accountId: text(doc.accountId) || text(doc.exchange) || 'hyperliquid',
     result,
     realizedPnlUsd: pnl,
     feesUsd: num(doc.fee),
@@ -95,6 +98,7 @@ const deposit = (doc, ctx) =>
     status: 'recorded',
     occurredAt: toIso(doc.date),
     type: text(doc.type) || 'deposit',
+    accountId: text(doc.accountId) || 'hyperliquid',
     amountUsd: num(doc.amount),
     signedAmountUsd: doc.type === 'withdrawal' ? -Math.abs(num(doc.amount) ?? 0) : num(doc.amount),
     currency: 'USD',
@@ -285,7 +289,7 @@ export const COLLECTIONS = {
     recordType: 'trade',
     page: 'journal',
     describes:
-      'Every logged trade, closed and open. Closed trades carry realized P&L; open positions have no exit price or result yet. realizedPnlUsd is net of fees. hadPlanBeforeOutcome marks trades opened before they were closed, whose stop, target, thesis and planned R:R were fixed in advance — only those support process analysis; on the rest, executionScore was recorded knowing the result.',
+      'Every logged trade, closed and open. Closed trades carry realized P&L; open positions have no exit price or result yet. realizedPnlUsd is net of fees. accountId says which trading account (separate balance) it belongs to, e.g. hyperliquid for short-term trades, bitunix for longer swings. hadPlanBeforeOutcome marks trades opened before they were closed, whose stop, target, thesis and planned R:R were fixed in advance — only those support process analysis; on the rest, executionScore was recorded knowing the result.',
     dateField: 'tradeDate',
     searchFields: ['comment', 'entryReason', 'chartPattern', 'strategyName', 'ticker', 'planDeviationNote'],
     map: trade
@@ -294,7 +298,7 @@ export const COLLECTIONS = {
     recordType: 'deposit',
     page: 'settings',
     describes:
-      'Account funding events. Deposits and withdrawals move the balance without being trading performance.',
+      'Account funding events. Deposits and withdrawals move the balance without being trading performance. accountId says which trading account they funded; each account has its own balance.',
     dateField: 'date',
     searchFields: ['note', 'type'],
     map: deposit

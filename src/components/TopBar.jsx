@@ -1,4 +1,7 @@
 import { Menu, Plus } from 'lucide-react';
+import Select from './ui/Select';
+import { useTrades } from '../context/TradesContext';
+import { ALL_ACCOUNTS } from '../utils/accounts';
 
 /** Where a page's primary actions render — see `primaryAction` on <Page>. */
 export const TOPBAR_ACTIONS_ID = 'topbar-actions';
@@ -24,6 +27,29 @@ export function TopBarAction({ icon: Icon = Plus, label, onClick, disabled = fal
       <Icon size={16} className={iconClassName} aria-hidden="true" />
       <span className="hidden sm:inline">{label}</span>
     </button>
+  );
+}
+
+/**
+ * Which account every page shows. Lives in the top bar so it is always in
+ * reach and its state is visible on every page; hidden with only one account.
+ */
+function AccountSwitcher() {
+  const { accounts, selectedAccountId, setSelectedAccountId } = useTrades();
+  if (accounts.length < 2) return null;
+  return (
+    <div className="w-32 flex-shrink-0 sm:w-40" aria-label="Account">
+      <Select
+        name="account"
+        value={selectedAccountId}
+        onChange={setSelectedAccountId}
+        buttonClassName="py-1.5"
+        options={[
+          { value: ALL_ACCOUNTS, label: 'All accounts' },
+          ...accounts.map((a) => ({ value: a.id, label: a.name }))
+        ]}
+      />
+    </div>
   );
 }
 
@@ -56,6 +82,8 @@ function TopBar({ title, description, onOpenMobileNav, onAddTrade, hintG }) {
             g …
           </span>
         )}
+
+        <AccountSwitcher />
 
         <div id={TOPBAR_ACTIONS_ID} className="flex flex-shrink-0 items-center gap-2 empty:hidden" />
 

@@ -1,4 +1,4 @@
-import { balancesBeforeTrades } from './accountMath';
+import { balancesBeforeTrades } from './accountMath.js';
 
 /**
  * Scratch trades: a closed trade whose net P&L is within ±band% of the

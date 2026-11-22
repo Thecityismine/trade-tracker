@@ -10,7 +10,7 @@ import { useTrades } from '../context/TradesContext';
 import { accountLossPercent, balancesBeforeTrades, isOverRisk as exceedsRiskLimit } from '../utils/accountMath';
 import { emotionLabel } from '../utils/tradeTags';
 import { chartLabUrl } from '../utils/chartLab';
-import { exchangeLabel } from '../utils/tradeVenue';
+import { accountName } from '../utils/accounts';
 
 const MISTAKE_TAGS = [
   { id: 'over-risk', label: 'Over-Risk' },
@@ -119,7 +119,7 @@ function getNextFocus(trade, maxRiskPercent, isOverRisk, mistakeTags) {
 function TradeDetailsModal({ trade, maxRiskPercent = 0, onClose }) {
   const [isEditing, setIsEditing] = useState(false);
   useDismissable(!isEditing, onClose);
-  const { trades, deposits } = useTrades();
+  const { trades, deposits, accounts } = useTrades();
   const balanceMap = useMemo(() => balancesBeforeTrades(trades, deposits), [trades, deposits]);
   const [deleting, setDeleting] = useState(false);
   const [localMistakeTags, setLocalMistakeTags] = useState(trade.mistakeTags || []);
@@ -487,18 +487,14 @@ function TradeDetailsModal({ trade, maxRiskPercent = 0, onClose }) {
                       ${trade.fee?.toFixed(2) || '0.00'}
                     </div>
                   </div>
-                  {(trade.timeframe || trade.exchange) && (
-                    <>
-                      <div className="bg-surface-raised rounded-control p-4">
-                        <div className="text-content-muted text-xs mb-1">Timeframe</div>
-                        <div className="text-lg font-bold text-content-primary">{trade.timeframe || '—'}</div>
-                      </div>
-                      <div className="bg-surface-raised rounded-control p-4">
-                        <div className="text-content-muted text-xs mb-1">Exchange</div>
-                        <div className="text-lg font-bold text-content-primary">{exchangeLabel(trade.exchange) || '—'}</div>
-                      </div>
-                    </>
-                  )}
+                  <div className="bg-surface-raised rounded-control p-4">
+                    <div className="text-content-muted text-xs mb-1">Timeframe</div>
+                    <div className="text-lg font-bold text-content-primary">{trade.timeframe || '—'}</div>
+                  </div>
+                  <div className="bg-surface-raised rounded-control p-4">
+                    <div className="text-content-muted text-xs mb-1">Account</div>
+                    <div className="text-lg font-bold text-content-primary">{accountName(accounts, trade.accountId) || '—'}</div>
+                  </div>
                 </div>
               </div>
 

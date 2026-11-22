@@ -10,9 +10,13 @@ import DateField from '../components/ui/DateField';
 import { CHART, gridProps, xAxisProps, yAxisProps, tooltipProps, lineProps, usdTick } from '../components/ui/chartTheme';
 import { balancesBeforeTrades, isOverRisk } from '../utils/accountMath';
 import { DEFAULT_BREAK_EVEN_PERCENT } from '../utils/outcome';
+import Select from '../components/ui/Select';
+import { ALL_ACCOUNTS, accountName } from '../utils/accounts';
+import AccountsSection from '../components/AccountsSection';
 
 const SECTIONS = [
-  { id: 'account', label: 'Account' },
+  { id: 'account', label: 'Balance' },
+  { id: 'accounts', label: 'Accounts' },
   { id: 'funding', label: 'Funding' },
   { id: 'goals', label: 'Goals' },
   { id: 'risk', label: 'Risk Rules' },
@@ -35,8 +39,10 @@ function SaveSettingsButton({ onClick, saving, saved }) {
 }
 
 function Settings() {
-  const { trades, deposits } = useTrades();
+  const { trades, deposits, accounts, selectedAccountId, defaultAccountId } = useTrades();
+  const viewingAll = selectedAccountId === ALL_ACCOUNTS;
   const [form, setForm] = useState({
+    accountId: '',
     amount: '',
     type: 'deposit',
     // Local calendar date. toISOString() is UTC, which defaulted to tomorrow
@@ -82,6 +88,7 @@ function Settings() {
     if (!amount || amount <= 0) return;
     setSaving(true);
     await addDoc(collection(db, 'deposits'), {
+      accountId: form.accountId || defaultAccountId,
       amount,
       type: form.type,
       date: Timestamp.fromDate(new Date(form.date + 'T12:00:00')),
@@ -201,7 +208,9 @@ function Settings() {
       <>
       {/* Current Balance */}
       <Card>
-        <div className="mb-1 text-sm text-content-secondary">Current Account Balance</div>
+        <div className="mb-1 text-sm text-content-secondary">
+          {viewingAll ? 'Current Balance · All accounts' : `Current Balance · ${accountName(accounts, selectedAccountId)}`}
+        </div>
         <div className={`tabular text-3xl font-semibold ${currentBalance >= 0 ? 'text-profit' : 'text-loss'}`}>
           ${currentBalance.toFixed(2)}
         </div>
@@ -349,6 +358,17 @@ function Settings() {
             </div>
           </div>
 
+          {/* Account */}
+          <div className="w-40">
+            <label className="text-content-secondary text-xs block mb-1">Account</label>
+            <Select
+              name="depositAccount"
+              value={form.accountId || defaultAccountId}
+              onChange={(v) => setForm(f => ({ ...f, accountId: v }))}
+              options={accounts.map((a) => ({ value: a.id, label: a.name }))}
+            />
+          </div>
+
           {/* Amount */}
           <div>
             <label className="text-content-secondary text-xs block mb-1">Amount</label>
@@ -400,6 +420,8 @@ function Settings() {
 
       )}
 
+      {section === 'accounts' && <AccountsSection />}
+
       {/* Funding History */}
       {section === 'funding' && deposits.length > 0 && (
         <div className="bg-surface rounded-card p-6 shadow-elev-1">
@@ -423,6 +445,11 @@ function Settings() {
                     }`}>
                       {d.type}
                     </span>
+                    {viewingAll && accounts.length > 1 && (
+                      <span className="rounded-chip bg-surface-raised px-1.5 py-0.5 text-[11px] text-content-secondary">
+                        {accountName(accounts, d.accountId)}
+                      </span>
+                    )}
                   </div>
                   {d.note && (
                     <span className="text-content-muted text-xs truncate">{d.note}</span>

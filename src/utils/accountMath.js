@@ -22,7 +22,7 @@ export function buildTimeline(trades, deposits) {
   const events = [];
   deposits.forEach((d) => {
     const date = getDepositDate(d);
-    if (!Number.isNaN(date.getTime())) events.push({ date, delta: fundingDelta(d), funding: true });
+    if (!Number.isNaN(date.getTime())) events.push({ date, delta: fundingDelta(d), funding: true, deposit: d });
   });
   trades.forEach((t) => {
     if (!t.tradeDate) return;
@@ -80,13 +80,20 @@ export function balanceBefore(trades, deposits, date) {
   return balance;
 }
 
-// trade id → account balance immediately before that trade was taken.
+// Records with no accountId (tests, older callers) share one balance.
+const accountKey = (event) => (event.funding ? event.deposit : event.trade).accountId ?? '';
+
+// trade id → balance of that trade's own account immediately before it was
+// taken. Accounts are separate pots of money, so a swing-account loss is never
+// measured against the scalping account's balance, or the two combined.
 export function balancesBeforeTrades(trades, deposits) {
   const map = new Map();
-  let balance = 0;
+  const balances = new Map();
   for (const e of buildTimeline(trades, deposits)) {
+    const key = accountKey(e);
+    const balance = balances.get(key) || 0;
     if (!e.funding && e.trade.id) map.set(e.trade.id, balance);
-    balance += e.delta;
+    balances.set(key, balance + e.delta);
   }
   return map;
 }

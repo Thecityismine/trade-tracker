@@ -8,7 +8,9 @@ import Button from './ui/Button';
 import Select from './ui/Select';
 import DateField from './ui/DateField';
 import { EmotionPicker, TagInput } from './TradeTagFields';
-import { EXCHANGES, TIMEFRAMES } from '../utils/tradeVenue';
+import { TIMEFRAMES } from '../utils/tradeVenue';
+import { useTrades } from '../context/TradesContext';
+import { ALL_ACCOUNTS, resolveTradeAccount } from '../utils/accounts';
 
 // The submit button lives in the Modal footer, outside the <form>, so it binds
 // back to it by id.
@@ -128,6 +130,7 @@ const withNetFromFills = (prev, patch) => {
 };
 
 function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
+  const { accounts, defaultAccountId, selectedAccountId } = useTrades();
   const [formData, setFormData] = useState({
     ticker: 'BTC',
     direction: 'long',
@@ -138,6 +141,7 @@ function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
     leverage: '25',
     timeframe: '',
     exchange: '',
+    accountId: defaultAccountId,
     size: '',
     gainLoss: '',
     fee: '',
@@ -197,6 +201,12 @@ function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
     loadLastTicker();
   }, []);
 
+  // A new trade goes to the account in view. Re-applied on every open, since
+  // the switcher may have moved while the form sat closed.
+  useEffect(() => {
+    if (isOpen && !editTrade) setFormData((prev) => ({ ...prev, accountId: defaultAccountId }));
+  }, [isOpen, editTrade, defaultAccountId]);
+
   useEffect(() => {
     const q = query(collection(db, 'strategies'), orderBy('name', 'asc'));
     const unsubscribe = onSnapshot(
@@ -233,6 +243,7 @@ function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
       leverage: editTrade.leverage?.toString() || '25',
       timeframe: editTrade.timeframe || '',
       exchange: editTrade.exchange || '',
+      accountId: resolveTradeAccount(editTrade, accounts),
       size: editTrade.size?.toString() || '',
       gainLoss: editTrade.gainLoss?.toString() || '',
       fee: editTrade.fee?.toString() || '',
@@ -328,6 +339,8 @@ function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
             ...(lastTrade.leverage ? { leverage: lastTrade.leverage.toString() } : {}),
             timeframe: prev.timeframe || lastTrade.timeframe || '',
             exchange: prev.exchange || lastTrade.exchange || '',
+            // Viewing all accounts: carry on in the account of the last trade.
+            ...(selectedAccountId === ALL_ACCOUNTS ? { accountId: resolveTradeAccount(lastTrade, accounts) } : {}),
           }));
         }
       }
@@ -410,7 +423,9 @@ function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
         plannedRR,
         leverage: parseFloat(formData.leverage),
         timeframe: formData.timeframe || null,
-        exchange: formData.exchange || null,
+        // The account decides the exchange, which Chart Lab uses to pick the chart.
+        accountId: formData.accountId || defaultAccountId,
+        exchange: accounts.find((a) => a.id === formData.accountId)?.exchange || formData.exchange || null,
         size: parseFloat(formData.size) || null,
         entryReason: formData.entryReason || null,
         // An open position has no result yet. Null these rather than writing
@@ -477,6 +492,7 @@ function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
           leverage: formData.leverage,
           timeframe: formData.timeframe,
           exchange: formData.exchange,
+          accountId: formData.accountId,
           size: '',
           gainLoss: '',
           fee: '',
@@ -694,7 +710,7 @@ function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
             </div>
 
             {/* Where the trade was taken: lets Chart Lab open it on the same
-                chart, and splits fees and results by exchange later. */}
+                chart, and keeps each account's balance and risk separate. */}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-content-secondary text-sm mb-2">Timeframe <span className="text-content-muted">(optional)</span></label>
@@ -707,13 +723,12 @@ function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
                 />
               </div>
               <div>
-                <label className="block text-content-secondary text-sm mb-2">Exchange <span className="text-content-muted">(optional)</span></label>
+                <label className="block text-content-secondary text-sm mb-2">Account</label>
                 <Select
-                  name="exchange"
-                  value={formData.exchange}
-                  onChange={(v) => handleInputChange({ target: { name: 'exchange', value: v } })}
-                  placeholder="—"
-                  options={[{ value: '', label: '—' }, ...EXCHANGES]}
+                  name="accountId"
+                  value={formData.accountId}
+                  onChange={(v) => handleInputChange({ target: { name: 'accountId', value: v } })}
+                  options={accounts.map((a) => ({ value: a.id, label: a.name }))}
                 />
               </div>
             </div>

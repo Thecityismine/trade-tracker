@@ -35,6 +35,13 @@ const periodProperties = {
   to: { type: 'string', description: 'ISO date upper bound (YYYY-MM-DD).' }
 };
 
+const accountProperty = {
+  accountId: {
+    type: 'string',
+    description: 'Only this trading account, e.g. "hyperliquid" or "bitunix". Each account has its own balance. Omit for all accounts combined.'
+  }
+};
+
 /**
  * Every tool here reads. Nothing in this server mutates Firestore, which is why
  * they all carry readOnlyHint — a client is free to run them without asking.
@@ -53,7 +60,7 @@ const TOOLS = [
     title: 'Get trading performance',
     description:
       'Account balance, total funded, realized P&L, win rate, expectancy, profit factor, fees, drawdown, current streak and best/worst trade for a period. Use this for any "how am I doing" question rather than adding up trades yourself.',
-    inputSchema: { type: 'object', properties: { ...periodProperties }, additionalProperties: false },
+    inputSchema: { type: 'object', properties: { ...periodProperties, ...accountProperty }, additionalProperties: false },
     handler: (ctx, args) => getPerformance(ctx, args)
   },
   {
@@ -69,6 +76,7 @@ const TOOLS = [
         ticker: { type: 'string', description: 'Symbol, e.g. "BTC".' },
         direction: { type: 'string', enum: ['long', 'short'] },
         strategyId: { type: 'string', description: 'Only trades taken on this strategy.' },
+        ...accountProperty,
         limit: { type: 'integer', minimum: 1, maximum: 500, description: 'Defaults to 50.' },
         offset: { type: 'integer', minimum: 0 }
       },

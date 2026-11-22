@@ -107,7 +107,7 @@ export function getManifest(ctx) {
       { method: 'GET', path: '/api/ai/v1/collections/{name}', purpose: 'Raw records from any collection, paginated' },
       { method: 'GET', path: '/api/ai/v1/collections/{name}/{id}', purpose: 'A single record by id' },
       { method: 'GET', path: '/api/ai/v1/performance', purpose: 'Account balance, win rate, expectancy, profit factor, drawdown', params: 'period, from, to' },
-      { method: 'GET', path: '/api/ai/v1/trades', purpose: 'Closed trades', params: 'period, from, to, result, ticker, direction, strategyId, limit, offset' },
+      { method: 'GET', path: '/api/ai/v1/trades', purpose: 'Closed trades', params: 'period, from, to, result, ticker, direction, strategyId, accountId, limit, offset' },
       { method: 'GET', path: '/api/ai/v1/trades/{id}', purpose: 'One trade with its linked strategy and journal review' },
       { method: 'GET', path: '/api/ai/v1/positions/open', purpose: 'Currently open positions' },
       { method: 'GET', path: '/api/ai/v1/strategies', purpose: 'Strategies with per-strategy performance rollups' },
@@ -186,8 +186,12 @@ export async function getRecord(ctx, name, id) {
  * same, and for the same reason: an open position has no P&L and would land in
  * the stats as a break-even trade.
  */
-async function splitTrades(ctx) {
-  const all = await ctx.load('trades');
+// Each account is its own balance, so an account filter applies to trades and
+// deposits alike.
+const inAccount = (params) => (record) => (params.accountId ? record.accountId === String(params.accountId) : true);
+
+async function splitTrades(ctx, params = {}) {
+  const all = (await ctx.load('trades')).filter(inAccount(params));
   return {
     closed: all.filter((t) => t.status !== 'open'),
     open: all.filter((t) => t.status === 'open')
@@ -195,15 +199,15 @@ async function splitTrades(ctx) {
 }
 
 export async function getPerformance(ctx, params = {}) {
-  const { closed, open } = await splitTrades(ctx);
-  const deposits = await ctx.load('deposits');
+  const { closed, open } = await splitTrades(ctx, params);
+  const deposits = (await ctx.load('deposits')).filter(inAccount(params));
   const period = resolvePeriod(params);
 
   return accountSummary({ trades: closed, openTrades: open, deposits, period });
 }
 
 export async function getTrades(ctx, params = {}) {
-  const { closed } = await splitTrades(ctx);
+  const { closed } = await splitTrades(ctx, params);
   const period = resolvePeriod(params);
 
   const matches = closed
@@ -220,7 +224,8 @@ export async function getTrades(ctx, params = {}) {
       result: params.result || null,
       ticker: params.ticker || null,
       direction: params.direction || null,
-      strategyId: params.strategyId || null
+      strategyId: params.strategyId || null,
+      accountId: params.accountId || null
     },
     stats: tradeStats(matches),
     ...paginate(matches, params)
