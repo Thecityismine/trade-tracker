@@ -120,15 +120,19 @@ function MonthCalendar({ month }) {
   return (
     <div className="rounded-lg overflow-hidden">
       {/* Month header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-surface-raised border-b border-line">
-        <div>
-          <span className="text-content-primary font-semibold">{month.monthLabel}</span>
+      <div className="flex items-center justify-between gap-2 px-4 py-3 bg-surface-raised border-b border-line">
+        {/* Phones get "Nov 2026" so the name, stats and P&L share one line. */}
+        <div className="min-w-0 whitespace-nowrap">
+          <span className="text-content-primary font-semibold sm:hidden">
+            {month.monthStart.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+          </span>
+          <span className="text-content-primary font-semibold hidden sm:inline">{month.monthLabel}</span>
           <span className="text-content-muted text-xs ml-2">
             {month.totalTrades} trades · {month.wins}W {month.losses}L
           </span>
         </div>
-        <div className="flex items-center gap-3">
-          <span className={`font-bold text-sm ${month.totalPnl >= 0 ? 'text-profit' : 'text-loss'}`}>
+        <div className="flex flex-shrink-0 items-center gap-2 sm:gap-3">
+          <span className={`whitespace-nowrap font-bold text-sm ${month.totalPnl >= 0 ? 'text-profit' : 'text-loss'}`}>
             {month.totalPnl >= 0 ? '+$' : '-$'}{Math.abs(month.totalPnl).toFixed(2)}
           </span>
           <span className={`${month.color} text-xs font-semibold px-2 py-0.5 rounded-chip`}>
