@@ -5,28 +5,19 @@ import { DEFAULT_BREAK_EVEN_PERCENT, withOutcomes } from '../utils/outcome';
 import {
   ALL_ACCOUNTS,
   DEFAULT_ACCOUNTS,
+  LEGACY_ACCOUNT_ID,
   legacyAccountId,
   normalizeAccounts,
   resolveDepositAccount,
   resolveTradeAccount
 } from '../utils/accounts';
 
-const SELECTED_ACCOUNT_KEY = 'tt.selectedAccount';
-
-const readSelectedAccount = () => {
-  try {
-    return localStorage.getItem(SELECTED_ACCOUNT_KEY) || ALL_ACCOUNTS;
-  } catch {
-    return ALL_ACCOUNTS;
-  }
-};
-
 const TradesContext = createContext({
   trades: [],
   openTrades: [],
   deposits: [],
   accounts: DEFAULT_ACCOUNTS,
-  selectedAccountId: ALL_ACCOUNTS,
+  selectedAccountId: LEGACY_ACCOUNT_ID,
   setSelectedAccountId: () => {},
   breakEvenPercent: DEFAULT_BREAK_EVEN_PERCENT,
   loading: true,
@@ -41,7 +32,9 @@ export function TradesProvider({ children }) {
   const [error, setError] = useState(null);
   const [breakEvenPercent, setBreakEvenPercent] = useState(DEFAULT_BREAK_EVEN_PERCENT);
   const [accounts, setAccounts] = useState(DEFAULT_ACCOUNTS);
-  const [selectedAccount, setSelectedAccount] = useState(readSelectedAccount);
+  // The app always opens on the main (Hyperliquid) account; switching is for
+  // the session only, so a look at the swing account never sticks.
+  const [selectedAccount, setSelectedAccountId] = useState(LEGACY_ACCOUNT_ID);
 
   useEffect(() => {
     return onSnapshot(doc(db, 'settings', 'user'), (snap) => {
@@ -98,20 +91,11 @@ export function TradesProvider({ children }) {
     [rawDeposits, accounts]
   );
 
-  // A saved selection for an account that has since been removed falls back
-  // to everything rather than showing an empty app.
+  // A selection for an account that no longer exists falls back to the main
+  // one rather than showing an empty app.
   const selectedAccountId = selectedAccount === ALL_ACCOUNTS || accounts.some((a) => a.id === selectedAccount)
     ? selectedAccount
-    : ALL_ACCOUNTS;
-
-  const setSelectedAccountId = useCallback((id) => {
-    setSelectedAccount(id);
-    try {
-      localStorage.setItem(SELECTED_ACCOUNT_KEY, id);
-    } catch {
-      // Private mode: the choice just doesn't survive a reload.
-    }
-  }, []);
+    : legacyAccountId(accounts);
 
   // Every downstream page treats `trades` as realized results, so an open
   // position must never reach them — it has no exit price and no P&L, and
