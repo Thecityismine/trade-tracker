@@ -1,12 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
-import { doc, setDoc } from 'firebase/firestore';
-import { Plus, Trash2 } from 'lucide-react';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { db } from '../config/firebase';
 import { useTrades } from '../context/TradesContext';
 import { Card } from './ui/Surface';
 import Select from './ui/Select';
+import DateField from './ui/DateField';
+import { useToast } from './ui/Toast';
 import { EXCHANGES } from '../utils/tradeVenue';
 import { legacyAccountId, newAccountId } from '../utils/accounts';
+import { isWalletAddress } from '../utils/hyperliquid';
+import { describeSync, syncHyperliquid } from '../utils/hyperliquidSync';
+
+const pad = (n) => String(n).padStart(2, '0');
+const toISODay = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const fromISODay = (iso) => {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return y ? new Date(y, m - 1, d).getTime() : null;
+};
+const tradeMs = (t) => {
+  const v = t.tradeDate;
+  return v?.toMillis ? v.toMillis() : new Date(v).getTime() || 0;
+};
 
 const fundingDelta = (d) => (d.type === 'deposit' ? Number(d.amount) || 0 : -(Number(d.amount) || 0));
 
@@ -22,8 +40,37 @@ function AccountsSection() {
   const [draft, setDraft] = useState(accounts);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncState, setSyncState] = useState({});
+  const toast = useToast();
 
   useEffect(() => setDraft(accounts), [accounts]);
+  useEffect(
+    () => onSnapshot(doc(db, 'settings', 'hyperliquidSync'), (snap) => setSyncState(snap.exists() ? snap.data() : {})),
+    []
+  );
+
+  // Where a first sync starts: the day of the last trade already logged in the
+  // account, so the overlap is matched rather than imported twice.
+  const defaultSyncFrom = (id) => {
+    const last = Math.max(0, ...allTrades.filter((t) => t.accountId === id && t.status !== 'open').map(tradeMs));
+    const d = last ? new Date(last) : new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+
+  const syncNow = async () => {
+    setSyncing(true);
+    try {
+      const result = await syncHyperliquid(accounts, allTrades);
+      if (result?.errors.length) toast.error(`Hyperliquid sync failed — ${result.errors.join('; ')}`);
+      else toast.success(describeSync(result) || 'Hyperliquid is up to date');
+    } catch (err) {
+      toast.error(`Hyperliquid sync failed — ${err.message}`);
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const usage = useMemo(() => {
     const map = new Map();
@@ -46,7 +93,8 @@ function AccountsSection() {
 
   const legacyId = legacyAccountId(accounts);
   const dirty = JSON.stringify(draft) !== JSON.stringify(accounts);
-  const valid = draft.every((a) => a.name.trim());
+  const valid = draft.every((a) => a.name.trim() && (!a.wallet || isWalletAddress(a.wallet)));
+  const syncable = accounts.some((a) => a.exchange === 'hyperliquid' && isWalletAddress(a.wallet));
 
   const update = (id, patch) => setDraft((list) => list.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   const remove = (id) => setDraft((list) => list.filter((a) => a.id !== id));
@@ -55,7 +103,15 @@ function AccountsSection() {
 
   const save = async () => {
     setSaving(true);
-    const clean = draft.map((a) => ({ id: a.id, name: a.name.trim(), exchange: a.exchange || null }));
+    const clean = draft.map((a) => {
+      const wallet = a.exchange === 'hyperliquid' ? (a.wallet || '').trim() : '';
+      return {
+        id: a.id,
+        name: a.name.trim(),
+        exchange: a.exchange || null,
+        ...(wallet ? { wallet, syncFrom: a.syncFrom || defaultSyncFrom(a.id) } : {})
+      };
+    });
     await setDoc(doc(db, 'settings', 'user'), { accounts: clean }, { merge: true });
     setSaving(false);
     setSaved(true);
@@ -67,7 +123,8 @@ function AccountsSection() {
       <h3 className="mb-1 font-semibold text-content-primary">Accounts</h3>
       <p className="mb-4 text-xs text-content-muted">
         Each account has its own balance. Risk %, scratches and drawdown are measured per account.
-        Switch between them from the top bar.
+        Switch between them from the top bar. Add a Hyperliquid wallet address and new trades import
+        automatically each time the app opens.
       </p>
 
       <div className="space-y-3">
@@ -105,6 +162,43 @@ function AccountsSection() {
               >
                 <Trash2 size={15} />
               </button>
+              {a.exchange === 'hyperliquid' && (
+                <div className="col-span-2 grid gap-3 sm:col-span-3 sm:grid-cols-[1fr_12rem]">
+                  <div>
+                    <label className="mb-1 block text-xs text-content-secondary">
+                      Wallet address <span className="text-content-muted">(public, read-only — for auto-sync)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={a.wallet || ''}
+                      onChange={(e) => update(a.id, { wallet: e.target.value.trim() })}
+                      placeholder="0x…"
+                      spellCheck={false}
+                      autoComplete="off"
+                      className={`w-full rounded-lg border bg-surface-raised px-3 py-2 font-mono text-sm text-content-primary focus:outline-none ${
+                        a.wallet && !isWalletAddress(a.wallet) ? 'border-loss' : 'border-line-strong focus:border-brand'
+                      }`}
+                    />
+                  </div>
+                  {a.wallet && (
+                    <div>
+                      <label className="mb-1 block text-xs text-content-secondary">Import trades closed from</label>
+                      <DateField
+                        name={`syncFrom-${a.id}`}
+                        value={toISODay(a.syncFrom || defaultSyncFrom(a.id))}
+                        onChange={(v) => update(a.id, { syncFrom: fromISODay(v) })}
+                      />
+                    </div>
+                  )}
+                  {syncState[a.id] && (
+                    <p className={`text-xs sm:col-span-2 ${syncState[a.id].error ? 'text-loss' : 'text-content-muted'}`}>
+                      {syncState[a.id].error
+                        ? `Last sync failed: ${syncState[a.id].error}`
+                        : `Last synced ${new Date(syncState[a.id].lastSyncAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`}
+                    </p>
+                  )}
+                </div>
+              )}
               <p className="col-span-2 text-xs text-content-muted sm:col-span-3">
                 <span className={`tabular font-medium ${u.balance >= 0 ? 'text-content-secondary' : 'text-loss'}`}>
                   ${u.balance.toFixed(2)}
@@ -124,6 +218,17 @@ function AccountsSection() {
         >
           <Plus size={15} /> Add account
         </button>
+        {syncable && (
+          <button
+            type="button"
+            onClick={syncNow}
+            disabled={syncing || dirty}
+            title={dirty ? 'Save your changes first' : 'Import new trades from Hyperliquid'}
+            className="flex items-center gap-1.5 rounded-control border border-line bg-surface-raised px-3 py-2 text-sm text-content-primary hover:bg-surface-hover disabled:opacity-40"
+          >
+            <RefreshCw size={15} className={syncing ? 'animate-spin' : ''} /> {syncing ? 'Syncing…' : 'Sync Hyperliquid'}
+          </button>
+        )}
         <button
           type="button"
           onClick={save}

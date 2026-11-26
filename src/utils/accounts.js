@@ -25,7 +25,15 @@ export function normalizeAccounts(raw) {
   const seen = new Set();
   const accounts = raw
     .filter((a) => a && typeof a.id === 'string' && a.id && !seen.has(a.id) && seen.add(a.id))
-    .map((a) => ({ id: a.id, name: String(a.name || a.id), exchange: a.exchange || null }));
+    .map((a) => ({
+      id: a.id,
+      name: String(a.name || a.id),
+      exchange: a.exchange || null,
+      // Hyperliquid sync: the public wallet address, and the time (ms) to
+      // import trades from. Only present once set.
+      ...(a.wallet ? { wallet: String(a.wallet) } : {}),
+      ...(a.syncFrom ? { syncFrom: Number(a.syncFrom) } : {})
+    }));
   return accounts.length > 0 ? accounts : DEFAULT_ACCOUNTS;
 }
 

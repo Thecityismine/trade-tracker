@@ -11,6 +11,7 @@ import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
 import TradeModal from './components/TradeModal';
 import { ToastProvider } from './components/ui/Toast';
+import HyperliquidAutoSync from './components/HyperliquidAutoSync';
 import PageErrorBoundary from './components/PageErrorBoundary';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -143,6 +144,7 @@ function App() {
   return (
     <TradesProvider>
       <ToastProvider>
+      <HyperliquidAutoSync />
       <div className="min-h-screen bg-canvas">
         <Sidebar
           activeId={activeTab}
