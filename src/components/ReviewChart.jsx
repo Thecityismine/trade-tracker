@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createChart, CrosshairMode, LineStyle } from 'lightweight-charts';
 import { fetchChartData, TF_SECONDS, tradeTimes, windowEnd } from '../utils/chartData';
+import { computeWaveTrend } from '../utils/waveTrend';
 
 // Chart Lab's colours for the layers George already reads, so the two charts
 // look the same; surfaces and text follow this app's theme.
@@ -9,7 +10,9 @@ const C = {
   up: '#E4E4E7', down: '#3B82F6',
   ema200: '#E05252', ema400: '#3FB37F', ema5: '#A78BFA', ema13: '#F472B6', ema89: '#FB923C',
   bull: '#34D399', bear: '#F87171', liq: '#FBBF24', session: '#FF5D00', takeout: '#F23645',
-  wt1: '#7FB8FF', wt2: '#2B5C99',
+  // WaveTrend (Skylab), as the TradingView script draws it.
+  wt1: '#A8D4FF', wt1Fill: '#60AAFF', wt2: '#1E4E9C', wt2Fill: '#143078',
+  mfUp: '#4CAF50', mfDown: '#E53935', dotUp: '#26D07C', dotDown: '#F23645', trigger: '#FFD60A',
   entry: '#60A5FA', stop: '#F87171', target: '#34D399', win: '#34D399', loss: '#F472B6',
 };
 
@@ -139,8 +142,8 @@ function ReviewChart({ asset, tf, trade, layers, onState }) {
     // zoomed on its own, so its resizing (e.g. from hidden to shown) never
     // pushes a range back onto the main chart.
     const wt = createChart(wtRef.current, {
-      ...baseOptions(140),
-      timeScale: { ...baseOptions(140).timeScale, visible: false },
+      ...baseOptions(170),
+      timeScale: { ...baseOptions(170).timeScale, visible: false },
       handleScroll: false, handleScale: false,
     });
 
@@ -236,19 +239,46 @@ function ReviewChart({ asset, tf, trade, layers, onState }) {
       for (const m of L.nyliq.markers) markers.nyliq.push({ time: m.t, position: m.position === 'below' ? 'belowBar' : 'aboveBar', shape: 'circle', color: m.color || C.liq, text: m.text || '', size: 0.5 });
     }
 
-    // WaveTrend panel: whitespace on every candle so both charts share bar indexes.
+    // WaveTrend panel: whitespace on every candle so both charts share bar
+    // indexes. Computed here from the candles (utils/waveTrend) so it is the
+    // same indicator as George's TradingView script.
     const wtAxis = wt.addLineSeries({ visible: false });
     wtAxis.setData(candles.map(([time]) => ({ time })));
-    let wt1 = null, wt2 = null;
-    if (L.wt) {
-      wt1 = line(wt, C.wt1, { lineWidth: 1.5 });
-      wt2 = line(wt, C.wt2, { lineWidth: 1.5 });
-      wt1.setData(toLine(L.wt.wt1)); wt2.setData(toLine(L.wt.wt2));
-      const ob = L.wt.levels?.overbought ?? 53, os = L.wt.levels?.oversold ?? -60;
-      [ob, 0, os].forEach((price) => wt2.createPriceLine({ price, color: price ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.22)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true }));
+    if (candles.length) {
+      const tfSec = TF_SECONDS[tf] || 600;
+      const lastClosed = (candles[candles.length - 1][0] + tfSec) * 1000 <= Date.now();
+      const W = computeWaveTrend(candles, { lastClosed });
+      // A wave: the line, filled to zero. Pine's transparency t is opacity 1 - t/100.
+      const wave = (color, lineColor, opacity, extra = {}) => wt.addBaselineSeries({
+        baseValue: { type: 'price', price: 0 },
+        topLineColor: lineColor, bottomLineColor: lineColor,
+        topFillColor1: alpha(color, opacity), topFillColor2: alpha(color, opacity),
+        bottomFillColor1: alpha(color, opacity), bottomFillColor2: alpha(color, opacity),
+        lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, baseLineVisible: false,
+        ...extra,
+      });
+      wave(C.wt1Fill, C.wt1, 0.7).setData(toLine(W.wt1));
+      const wt2 = wave(C.wt2Fill, C.wt2, 0.75);
+      wt2.setData(toLine(W.wt2));
+      wave('#FFFFFF', '#FFFFFF', 0.85).setData(toLine(W.vwap));
+      // Money flow: green above zero, red below.
+      wt.addBaselineSeries({
+        baseValue: { type: 'price', price: 0 },
+        topLineColor: alpha(C.mfUp, 0.9), bottomLineColor: alpha(C.mfDown, 0.9),
+        topFillColor1: alpha(C.mfUp, 0.55), topFillColor2: alpha(C.mfUp, 0.55),
+        bottomFillColor1: alpha(C.mfDown, 0.55), bottomFillColor2: alpha(C.mfDown, 0.55),
+        lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, baseLineVisible: false,
+      }).setData(toLine(W.mf));
+
+      wt2.createPriceLine({ price: 0, color: 'rgba(128,128,128,0.5)', lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false });
+      for (const price of Object.values(W.levels)) {
+        if (price) wt2.createPriceLine({ price, color: 'rgba(160,160,160,0.7)', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true });
+      }
+      // Lightweight Charts can't place a marker at a value, so the dots sit
+      // on WT2 and the trigger arrows just above or below its wave.
       wt2.setMarkers([
-        ...(L.wt.crosses || []).map((x) => ({ time: x.t, position: 'inBar', shape: 'circle', color: x.dir === 'up' ? C.bull : C.loss, size: 0.6 })),
-        ...(L.wt.divergences || []).map((d) => ({ time: d.t, position: d.kind?.includes('bear') ? 'aboveBar' : 'belowBar', shape: d.kind?.includes('bear') ? 'arrowDown' : 'arrowUp', color: d.kind?.includes('bear') ? C.loss : C.bull, text: d.label || 'Div' })),
+        ...W.crosses.map((x) => ({ time: x.t, position: 'inBar', shape: 'circle', color: x.dir === 'up' ? C.dotUp : C.dotDown, size: 0.7 })),
+        ...W.triggers.map((x) => ({ time: x.t, position: x.dir === 'bull' ? 'belowBar' : 'aboveBar', shape: x.dir === 'bull' ? 'arrowUp' : 'arrowDown', color: C.trigger, size: 1 })),
       ].sort((a, b) => a.time - b.time));
     }
 
@@ -261,7 +291,7 @@ function ReviewChart({ asset, tf, trade, layers, onState }) {
 
     charts.current = { main, wt, groups, candleSeries, markers };
     return () => { main.remove(); wt.remove(); charts.current = null; };
-  }, [data, trade?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, trade?.id, tf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Layer toggles only change visibility; nothing is refetched.
   useEffect(() => {
@@ -285,8 +315,8 @@ function ReviewChart({ asset, tf, trade, layers, onState }) {
     <div className="min-w-0">
       <div ref={mainRef} className="h-[420px] w-full" aria-label={`${asset} ${t} chart`} role="img" />
       <div className={`border-t border-line ${layers.wt ? '' : 'hidden'}`}>
-        <p className="px-3 pt-1.5 text-[11px] text-content-muted">WaveTrend</p>
-        <div ref={wtRef} className="h-[140px] w-full" />
+        <p className="px-3 pt-1.5 text-[11px] text-content-muted">WaveTrend (Skylab)</p>
+        <div ref={wtRef} className="h-[170px] w-full" />
       </div>
     </div>
   );
