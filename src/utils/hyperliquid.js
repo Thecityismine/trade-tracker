@@ -197,12 +197,19 @@ const DAY = 24 * 60 * 60 * 1000;
  *   - create: anything else
  */
 export function planSync(trips, existing) {
-  const synced = new Set(existing.map((t) => t.hlTripId).filter(Boolean));
+  // A linked trade that is open again was reopened by a stale edit after sync
+  // closed it: close it again rather than treating the trip as done.
+  const reopened = new Map(existing.filter((t) => t.hlTripId && t.status === 'open').map((t) => [t.hlTripId, t]));
+  const synced = new Set(existing.filter((t) => t.status !== 'open').map((t) => t.hlTripId).filter(Boolean));
   const unlinked = existing.filter((t) => !t.hlTripId);
   const claimed = new Set();
   const actions = [];
 
   for (const trip of [...trips].sort((a, b) => a.closeTime - b.closeTime)) {
+    if (reopened.has(trip.id)) {
+      actions.push({ type: 'close', trip, trade: reopened.get(trip.id) });
+      continue;
+    }
     if (synced.has(trip.id)) continue;
     const sameMarket = (t) => !claimed.has(t.id)
       && (t.ticker || 'BTC').toUpperCase() === trip.coin.toUpperCase()

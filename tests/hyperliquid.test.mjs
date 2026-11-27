@@ -97,6 +97,12 @@ test('a trip already synced is skipped', () => {
   assert.deepEqual(planSync([trip], [{ id: 'x', hlTripId: 'hl-BTC-9' }]), []);
 });
 
+test('a synced trade reopened by a stale edit is closed again', () => {
+  const [action] = planSync([trip], [{ id: 'x', hlTripId: 'hl-BTC-9', status: 'open', ticker: 'BTC', direction: 'long' }]);
+  assert.equal(action.type, 'close');
+  assert.equal(action.trade.id, 'x');
+});
+
 test('trip fields carry net P&L and the leveraged move', () => {
   const f = tripFields(trip, 20);
   assert.equal(f.gainLoss, 9.2);

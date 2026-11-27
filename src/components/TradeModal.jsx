@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, Upload } from 'lucide-react';
-import { collection, addDoc, serverTimestamp, getDocs, query, orderBy, limit, updateDoc, doc, onSnapshot } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, getDocs, query, orderBy, limit, updateDoc, doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db, storage } from '../config/firebase';
 import { DEFAULT_MAX_INLINE_IMAGE_BYTES, MAX_IMAGE_SIZE_BYTES, uploadImageWithFallback } from '../utils/imageUpload';
 import Modal from './ui/Modal';
@@ -470,8 +470,19 @@ function TradeModal({ isOpen, onClose, editTrade = null, onSaved = null }) {
       };
 
       if (editTrade?.id) {
+        // Hyperliquid sync can close a position while this form is open on
+        // it. Saving the stale "still open" form would reopen the trade and
+        // wipe the real exit, so keep sync's result and save only the rest.
+        let update = tradeData;
+        if (isOpenPosition) {
+          const live = (await getDoc(doc(db, 'trades', editTrade.id))).data();
+          if (live && live.status !== 'open') {
+            const { status, exitPrice, rr, gainLoss, fee, pnlPercent, result, closedAt, tradeDate, size, executionScore, followedPlan, planDeviationNote, planLockedAt, ...rest } = tradeData;
+            update = rest;
+          }
+        }
         await updateDoc(doc(db, 'trades', editTrade.id), {
-          ...tradeData,
+          ...update,
           updatedAt: serverTimestamp()
         });
       } else {

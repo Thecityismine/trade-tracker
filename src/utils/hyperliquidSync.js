@@ -23,8 +23,9 @@ async function syncAccount(account, allTrades, state) {
   const { closed, open } = buildRoundTrips(fills);
   // Only trips that closed after the watermark: anything earlier was either
   // synced already or deliberately deleted, and must not come back.
-  const trips = closed.filter((t) => t.closeTime > since);
   const existing = allTrades.filter((t) => t.accountId === account.id);
+  const reopened = new Set(existing.filter((t) => t.hlTripId && t.status === 'open').map((t) => t.hlTripId));
+  const trips = closed.filter((t) => t.closeTime > since || reopened.has(t.id));
   const actions = planSync(trips, existing);
   const leverage = actions.length ? await fetchLeverage(account.wallet.trim(), [...new Set(actions.map((a) => a.trip.coin))]) : {};
 
