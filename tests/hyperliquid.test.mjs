@@ -54,6 +54,19 @@ test('a position already open when the window starts is skipped, not half-import
   assert.equal(closed[0].grossPnl, 10);
 });
 
+test('fills in one millisecond keep execution order, not fill-id order', () => {
+  // Real case: the large close has the higher id but executed first.
+  const { closed, open } = buildRoundTrips([
+    fill(1, 'B', 0.09924, 58237, 0, { tid: 500 }),
+    fill(2, 'A', 0.08755, 57755, 0.09924, { closedPnl: '-42.155325', tid: 900 }),
+    fill(2, 'A', 0.01169, 57755, 0.01169, { closedPnl: '-5.628735', tid: 100 })
+  ]);
+  assert.equal(open.length, 0);
+  assert.equal(closed.length, 1);
+  assert.equal(closed[0].grossPnl, -47.78406);
+  assert.equal(closed[0].size, 0.09924);
+});
+
 test('spot fills and settlements are ignored', () => {
   const { closed, open } = buildRoundTrips([
     fill(1, 'B', 5, 1, 0, { coin: '@107' }),

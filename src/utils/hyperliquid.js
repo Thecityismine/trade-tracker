@@ -89,7 +89,11 @@ function newTrip(coin, direction, fill) {
  * and dropped rather than shown with a wrong entry and size.
  */
 export function buildRoundTrips(fills) {
-  const sorted = fills.filter(isPerpFill).slice().sort((a, b) => a.time - b.time || a.tid - b.tid);
+  // Hyperliquid lists fills in execution order. Sort by time only (a stable
+  // sort) and keep that order within a millisecond: fill ids are not in
+  // execution order, and ordering by them can put a small final close ahead
+  // of the larger close before it, ending the trade early and dropping the rest.
+  const sorted = fills.filter(isPerpFill).slice().sort((a, b) => a.time - b.time);
   const state = new Map(); // coin → { trip, synced }
   const closed = [];
 
