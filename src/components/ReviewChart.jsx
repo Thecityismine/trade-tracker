@@ -112,7 +112,7 @@ function ReviewChart({ asset, tf, trade, layers, onState }) {
     setData(null);
     onState?.({ status: 'loading' });
     const to = trade ? windowEnd(trade, tf) : undefined;
-    fetchSeries({ asset, tf, to, bars: 320 }, LAYERS.map((l) => l.id))
+    fetchSeries({ asset, tf, to, bars: 400 }, LAYERS.map((l) => l.id))
       .catch(async (error) => {
         // The local dev server has no /api functions; draw sample data so the
         // page can be worked on. Never used in a deployed build.
@@ -248,27 +248,27 @@ function ReviewChart({ asset, tf, trade, layers, onState }) {
       const tfSec = TF_SECONDS[tf] || 600;
       const lastClosed = (candles[candles.length - 1][0] + tfSec) * 1000 <= Date.now();
       const W = computeWaveTrend(candles, { lastClosed });
-      // A wave: the line, filled to zero. Pine's transparency t is opacity 1 - t/100.
-      const wave = (color, lineColor, opacity, extra = {}) => wt.addBaselineSeries({
+      // As in TradingView, every fill sits under every line: the fills go
+      // first (baseline series with no line), then the lines on top, so the
+      // deep WT2 fill never hides the WT1 line. Pine's transparency t is
+      // opacity 1 - t/100.
+      const fill = (top, bottom = top) => wt.addBaselineSeries({
         baseValue: { type: 'price', price: 0 },
-        topLineColor: lineColor, bottomLineColor: lineColor,
-        topFillColor1: alpha(color, opacity), topFillColor2: alpha(color, opacity),
-        bottomFillColor1: alpha(color, opacity), bottomFillColor2: alpha(color, opacity),
+        topLineColor: 'transparent', bottomLineColor: 'transparent',
+        topFillColor1: top, topFillColor2: top, bottomFillColor1: bottom, bottomFillColor2: bottom,
         lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, baseLineVisible: false,
-        ...extra,
       });
-      wave(C.wt1Fill, C.wt1, 0.7).setData(toLine(W.wt1));
-      const wt2 = wave(C.wt2Fill, C.wt2, 0.75);
+      fill(alpha(C.wt1Fill, 0.7)).setData(toLine(W.wt1));
+      fill(alpha(C.wt2Fill, 0.75)).setData(toLine(W.wt2));
+      fill('rgba(255,255,255,0.85)').setData(toLine(W.vwap));
+      fill(alpha(C.mfUp, 0.55), alpha(C.mfDown, 0.55)).setData(toLine(W.mf));
+      line(wt, C.wt1).setData(toLine(W.wt1));
+      const wt2 = line(wt, C.wt2);
       wt2.setData(toLine(W.wt2));
-      wave('#FFFFFF', '#FFFFFF', 0.85).setData(toLine(W.vwap));
-      // Money flow: green above zero, red below.
-      wt.addBaselineSeries({
-        baseValue: { type: 'price', price: 0 },
-        topLineColor: alpha(C.mfUp, 0.9), bottomLineColor: alpha(C.mfDown, 0.9),
-        topFillColor1: alpha(C.mfUp, 0.55), topFillColor2: alpha(C.mfUp, 0.55),
-        bottomFillColor1: alpha(C.mfDown, 0.55), bottomFillColor2: alpha(C.mfDown, 0.55),
-        lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, baseLineVisible: false,
-      }).setData(toLine(W.mf));
+      line(wt, '#FFFFFF').setData(toLine(W.vwap));
+      line(wt, alpha(C.mfUp, 0.9)).setData(W.mf.map(([time, value]) => (value === null
+        ? { time }
+        : { time, value, color: value >= 0 ? alpha(C.mfUp, 0.9) : alpha(C.mfDown, 0.9) })));
 
       wt2.createPriceLine({ price: 0, color: 'rgba(128,128,128,0.5)', lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false });
       for (const price of Object.values(W.levels)) {

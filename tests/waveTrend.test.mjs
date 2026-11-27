@@ -15,11 +15,12 @@ const candles = Array.from({ length: 500 }, (_, i) => {
 test('series line up with the candles and warm up like Pine', () => {
   const w = computeWaveTrend(candles);
   for (const k of ['wt1', 'wt2', 'vwap', 'mf']) assert.equal(w[k].length, candles.length);
-  assert.equal(w.wt1[39][1], null); // warm-up hidden
-  assert.notEqual(w.wt1[40][1], null);
-  assert.equal(w.mf[58][1], null); // money flow needs 60 bars
-  assert.notEqual(w.mf[59][1], null);
-  assert.ok(w.crosses.every((x) => x.t >= candles[40][0]));
+  assert.equal(w.wt1[79][1], null); // warm-up hidden
+  assert.notEqual(w.wt1[80][1], null);
+  const raw = computeWaveTrend(candles, { warmup: 0 });
+  assert.equal(raw.mf[58][1], null); // money flow needs 60 bars
+  assert.notEqual(raw.mf[59][1], null);
+  assert.ok(w.crosses.every((x) => x.t >= candles[80][0]));
   const [t, v] = w.vwap[200];
   assert.equal(t, candles[200][0]);
   assert.ok(Math.abs(v - (w.wt1[200][1] - w.wt2[200][1])) < 1e-9);

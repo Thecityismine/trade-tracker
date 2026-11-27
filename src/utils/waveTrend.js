@@ -18,8 +18,9 @@ export const WT_DEFAULTS = {
   mfMult: 150,
   mfPosY: 2.5,
   // Bars hidden at the start while the averages settle. TradingView starts
-  // years back so its warm-up is never on screen; this window is 320 bars.
-  warmup: 40,
+  // years back so its warm-up is never on screen. The review chart fetches
+  // 80 extra bars for this, and by bar 80 WT2 matches Skylab's to 0.002.
+  warmup: 80,
   // George's BTC 10m levels (0 = hidden).
   levels: { s1: 67.3, s2: 80.2, l1: -62.0, l2: -75.4 },
 };
