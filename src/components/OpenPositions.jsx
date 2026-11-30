@@ -1,4 +1,5 @@
 import { Clock, Target } from 'lucide-react';
+import { useTrades } from '../context/TradesContext';
 
 const fmtPrice = (n) =>
   Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '--';
@@ -16,7 +17,11 @@ const daysOpen = (trade) => {
  * results. Nothing here is counted in P&L — these trades haven't resolved.
  */
 function OpenPositions({ trades, onClose }) {
+  const { accounts } = useTrades();
   if (!trades?.length) return null;
+  // Every account's positions show here, so name the account when there is
+  // more than one.
+  const accountName = (id) => (accounts.length > 1 ? accounts.find((a) => a.id === id)?.name : null);
 
   return (
     <div className="bg-surface rounded-card shadow-elev-1 overflow-hidden">
@@ -58,6 +63,11 @@ function OpenPositions({ trades, onClose }) {
                     {leverage > 1 && (
                       <span className="text-[10px] font-medium rounded px-1.5 py-0.5 bg-surface-raised text-content-secondary">
                         {leverage}x
+                      </span>
+                    )}
+                    {accountName(trade.accountId) && (
+                      <span className="text-[10px] font-medium rounded px-1.5 py-0.5 bg-surface-raised text-content-secondary">
+                        {accountName(trade.accountId)}
                       </span>
                     )}
                     <span className="text-[11px] text-content-muted inline-flex items-center gap-1">

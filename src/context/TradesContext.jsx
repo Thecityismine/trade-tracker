@@ -118,9 +118,11 @@ export function TradesProvider({ children }) {
 
   const trades = useMemo(() => closedWithOutcomes.filter(inSelected), [closedWithOutcomes, inSelected]);
   const deposits = useMemo(() => allDeposits.filter(inSelected), [allDeposits, inSelected]);
+  // Open positions are live risk, so every one shows whichever account is in
+  // view: a position on another account must not drop out of sight.
   const openTrades = useMemo(
-    () => allTrades.filter((t) => t.status === 'open' && inSelected(t)),
-    [allTrades, inSelected]
+    () => allTrades.filter((t) => t.status === 'open'),
+    [allTrades]
   );
 
   // Where a new trade or deposit goes when nothing else says: the account in
