@@ -1,11 +1,35 @@
-import { Timestamp, doc, getDoc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
+import {
+  Timestamp, collection, doc, getDocFromServer, getDocsFromServer, query, serverTimestamp, setDoc, where, writeBatch
+} from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { resolveTradeAccount } from './accounts';
 import { buildRoundTrips, fetchFills, fetchLeverage, isWalletAddress, planSync, tripFields } from './hyperliquid';
 
 const STATE_DOC = () => doc(db, 'settings', 'hyperliquidSync');
 // Fetch a week before the watermark so a trade opened before it but closed
 // after it still has its opening fills.
 const LOOKBACK = 7 * 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * The account's trades as the server has them now. Not the app's own copy:
+ * that loads from the device cache first, so a phone or laptop waking up can
+ * sync before it has seen trades logged or synced elsewhere, and would import
+ * a trade that is already in the journal. Offline, this throws and the sync
+ * is skipped.
+ */
+async function serverTrades(account, accounts, since) {
+  const trades = collection(db, 'trades');
+  const [open, recent] = await Promise.all([
+    getDocsFromServer(query(trades, where('status', '==', 'open'))),
+    // Anything a trip in this run could be matched to: trips close after
+    // `since` and open at most LOOKBACK before it; links look 1.5 days around.
+    getDocsFromServer(query(trades, where('tradeDate', '>=', Timestamp.fromMillis(since - LOOKBACK - 2 * DAY))))
+  ]);
+  const byId = new Map();
+  [...open.docs, ...recent.docs].forEach((d) => byId.set(d.id, { id: d.id, ...d.data() }));
+  return [...byId.values()].filter((t) => resolveTradeAccount(t, accounts) === account.id);
+}
 
 let inFlight = null;
 
@@ -17,13 +41,13 @@ const rrFor = (trade, exitPrice) => {
   return Math.round((move / Math.abs(entry - stop)) * 100) / 100;
 };
 
-async function syncAccount(account, allTrades, state) {
+async function syncAccount(account, accounts, state) {
   const since = Math.max(Number(account.syncFrom) || 0, Number(state.syncedThrough) || 0);
   const fills = await fetchFills(account.wallet.trim(), Math.max(0, since - LOOKBACK));
   const { closed, open } = buildRoundTrips(fills);
   // Only trips that closed after the watermark: anything earlier was either
   // synced already or deliberately deleted, and must not come back.
-  const existing = allTrades.filter((t) => t.accountId === account.id);
+  const existing = await serverTrades(account, accounts, since);
   const reopened = new Set(existing.filter((t) => t.hlTripId && t.status === 'open').map((t) => t.hlTripId));
   const trips = closed.filter((t) => t.closeTime > since || reopened.has(t.id));
   const actions = planSync(trips, existing);
@@ -99,18 +123,18 @@ async function syncAccount(account, allTrades, state) {
  * Sync every account that has a Hyperliquid wallet. One run at a time: a
  * second call while one is going gets the same result.
  */
-export function syncHyperliquid(accounts, allTrades) {
+export function syncHyperliquid(accounts) {
   const targets = accounts.filter((a) => a.exchange === 'hyperliquid' && isWalletAddress(a.wallet));
   if (targets.length === 0) return Promise.resolve(null);
   if (inFlight) return inFlight;
 
   inFlight = (async () => {
-    const snap = await getDoc(STATE_DOC());
+    const snap = await getDocFromServer(STATE_DOC());
     const state = snap.exists() ? snap.data() : {};
     const total = { created: 0, closed: 0, linked: 0, stillOpen: 0, errors: [] };
     for (const account of targets) {
       try {
-        const s = await syncAccount(account, allTrades, state[account.id] || {});
+        const s = await syncAccount(account, accounts, state[account.id] || {});
         total.created += s.created;
         total.closed += s.closed;
         total.linked += s.linked;

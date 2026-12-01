@@ -62,7 +62,7 @@ function AccountsSection() {
   const syncNow = async () => {
     setSyncing(true);
     try {
-      const result = await syncHyperliquid(accounts, allTrades);
+      const result = await syncHyperliquid(accounts);
       if (result?.errors.length) toast.error(`Hyperliquid sync failed — ${result.errors.join('; ')}`);
       else toast.success(describeSync(result) || 'Hyperliquid is up to date');
     } catch (err) {
