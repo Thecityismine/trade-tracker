@@ -162,8 +162,10 @@ function drawdown(closedTrades, deposits) {
       peak = event.delta < 0 ? peak + event.delta : Math.max(peak, balance);
       return;
     }
-    // Clamp at 0 so a loss larger than the balance cannot flip the index sign.
-    if (balance > 0) index *= Math.max(0, 1 + event.delta / balance);
+    // A trade the logged balance cannot account for (nothing logged, or a
+    // loss larger than the balance) means funding is missing from the log:
+    // skip it, as the app does, rather than pinning the index at 0 for good.
+    if (balance > 0 && event.delta > -balance) index *= 1 + event.delta / balance;
     balance += event.delta;
     peak = Math.max(peak, balance);
     peakIndex = Math.max(peakIndex, index);

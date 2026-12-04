@@ -49,10 +49,12 @@ export function buildReturnIndex(trades, deposits) {
   let balance = 0;
   let index = 1;
   return buildTimeline(trades, deposits).map((e) => {
-    // Clamp at 0: a manually-entered loss larger than the balance would
-    // otherwise drive the factor negative and flip the index's sign, which
-    // makes every downstream return and drawdown meaningless.
-    if (!e.funding && balance > 0) index *= Math.max(0, 1 + e.delta / balance);
+    // A trade the logged balance cannot account for — taken with nothing
+    // logged in the account, or losing more than it held — means funding is
+    // missing from the log, so its return on the real balance is unknown.
+    // Leave the index alone for it. Clamping it to 0 instead pinned the index
+    // at 0 forever, so every later Day/Week/Month read 0% and Year -100%.
+    if (!e.funding && balance > 0 && e.delta > -balance) index *= 1 + e.delta / balance;
     balance += e.delta;
     return { date: e.date, index };
   });
