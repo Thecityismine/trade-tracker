@@ -14,7 +14,7 @@ import { db } from '../config/firebase';
 import { useTrades } from '../context/TradesContext';
 import Page from '../components/ui/Page';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
-import { balanceBefore, buildReturnIndex, getTradeDate, maxDrawdownPercent } from '../utils/accountMath';
+import { balanceBefore, buildReturnIndex, capitalReturnPercent, getTradeDate, maxDrawdownPercent } from '../utils/accountMath';
 
 /**
  * A figure that counts up, unless the viewer has asked it not to.
@@ -259,9 +259,13 @@ function Dashboard({ onNavigate }) {
     day: rangeReturn(rangeStart('today')),
     week: rangeReturn(rangeStart('week')),
     month: rangeReturn(rangeStart('month')),
-    year: rangeReturn(rangeStart('ytd'))
+    // Net P&L on capital, not the index: see capitalReturnPercent.
+    year: capitalReturnPercent(trades, deposits, rangeStart('ytd'))
   };
-  const selectedReturn = rangeReturn(since);
+  // YTD and All span the logging gaps, so they use the Year basis too.
+  const selectedReturn = range === 'ytd' || range === 'all'
+    ? capitalReturnPercent(trades, deposits, since ?? new Date(0))
+    : rangeReturn(since);
 
   const aiCoachSummary = (() => {
     if (trades.length === 0) return null;

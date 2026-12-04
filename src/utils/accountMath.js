@@ -82,6 +82,25 @@ export function balanceBefore(trades, deposits, date) {
   return balance;
 }
 
+/**
+ * Net trading P&L since `start` as a percent of the capital put to work over
+ * that span: the balance at `start` plus funding since, net of withdrawals.
+ *
+ * Used for Year instead of the return index. Compounding needs an accurate
+ * balance at every trade, and months of unlogged deposits make a long-span
+ * index read as a near-total wipeout. Dollars in versus dollars made does
+ * not depend on the balance at any one moment.
+ */
+export function capitalReturnPercent(trades, deposits, start) {
+  let capital = 0;
+  let pnl = 0;
+  for (const e of buildTimeline(trades, deposits)) {
+    if (e.date < start || e.funding) capital += e.delta;
+    else pnl += e.delta;
+  }
+  return capital > 0 ? (pnl / capital) * 100 : 0;
+}
+
 // Records with no accountId (tests, older callers) share one balance.
 const accountKey = (event) => (event.funding ? event.deposit : event.trade).accountId ?? '';
 
